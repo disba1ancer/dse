@@ -23,23 +23,18 @@ enum {
 
 }
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
-MeshInstance::MeshInstance(core::IMesh2 *mesh) :
-    mesh(mesh),
+MeshInstance::MeshInstance() :
     vao(0),
     vbo(0),
     ibo(0),
     readyStatus(0)
-{
-    if (!mesh) {
-        throw std::runtime_error("Mesh can not be nullptr");
-    }
-}
+{}
 
 auto MeshInstance::GetMesh() const -> core::IMesh2*
 {
-    return mesh;
+    return key;
 }
 
 bool MeshInstance::IsReady()
@@ -96,7 +91,7 @@ void MeshInstance::BeginLoad()
 {
     readyStatus.store(Pending, std::memory_order_relaxed);
     util::function_ptr f{*this, util::fn_tag<&MeshInstance::LoadRanges>};
-    auto result = mesh->LoadMeshParameters(&meshParameters, f);
+    auto result = key->LoadMeshParameters(&meshParameters, f);
     if (result != core::status::Code::PendingOperation) {
         f(result);
     }
@@ -108,7 +103,7 @@ void MeshInstance::LoadRanges(core::Status status)
     elementData.resize(meshParameters.elementsCount);
     submeshRanges.resize(meshParameters.submeshCount);
     util::function_ptr f{*this, util::fn_tag<&MeshInstance::LoadVertices>};
-    status = mesh->LoadSubmeshRanges(submeshRanges.data(), f);
+    status = key->LoadSubmeshRanges(submeshRanges.data(), f);
     if (status != core::status::Code::PendingOperation) {
         f(status);
     }
@@ -117,7 +112,7 @@ void MeshInstance::LoadRanges(core::Status status)
 void MeshInstance::LoadVertices(core::Status status)
 {
     util::function_ptr f{*this, util::fn_tag<&MeshInstance::LoadElements>};
-    status = mesh->LoadVertices(vertexData.data(), f);
+    status = key->LoadVertices(vertexData.data(), f);
     if (status != core::status::Code::PendingOperation) {
         f(status);
     }
@@ -126,7 +121,7 @@ void MeshInstance::LoadVertices(core::Status status)
 void MeshInstance::LoadElements(core::Status status)
 {
     util::function_ptr f{*this, util::fn_tag<&MeshInstance::BuffersReady>};
-    status = mesh->LoadElements(elementData.data(), f);
+    status = key->LoadElements(elementData.data(), f);
     if (status != core::status::Code::PendingOperation) {
         f(status);
     }
@@ -158,11 +153,6 @@ void MeshInstance::UploadBuffers()
     elementData.clear();
     valid = true;
     readyStatus.store(Ready, std::memory_order_release);
-}
-
-void MeshInstance::Deleter::operator()(MeshInstance* inst) const
-{
-    inst->Release();
 }
 
 } /* namespace dse::ogl31rbe::gl31 */

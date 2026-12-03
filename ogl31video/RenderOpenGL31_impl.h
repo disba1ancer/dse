@@ -46,8 +46,9 @@ class RenderOpenGL31_impl {
     void OnSceneObjectMod(core::IScene& scene, core::ISceneObject &obj);
     void OnSceneObjectDel(core::IScene& scene, core::ISceneObject &obj);
     void OnSceneObjectsClr(core::IScene& scene);
-    void CleanupMeshes();
     void DrawScene();
+    void DrawSubmeshes(ObjectInstance& inst);
+    void SetupSubmeshMaterial(MaterialInstance& inst);
     auto DrawTypeToGL(core::IMesh2::Draw drawType) -> gl::GLenum;
     void PrepareSamplers();
 public:
@@ -60,10 +61,9 @@ public:
     void Render();
     void SetScene(dse::core::IScene* scene);
     void SetCamera(dse::core::Camera& camera);
-    auto GetObjectInstance(core::ISceneObject* object) -> gl31::ObjectInstance*;
-    auto GetMeshInstance(core::IMesh2* mesh, bool withAcquire = false) -> gl31::MeshInstance*;
-    auto GetMaterialInstance(core::IMaterial* material, bool withAcquire = false) -> gl31::MaterialInstance*;
-    auto GetTextureInstance(core::ITexture *texture, bool withAcquire = false) -> gl31::TextureInstance*;
+    auto GetMeshInstance(core::IMesh2* mesh, bool withAcquire = false) -> std::shared_ptr<MeshInstance>;
+    auto GetMaterialInstance(core::IMaterial* material, bool withAcquire = false) -> MaterialInstance*;
+    auto GetTextureInstance(core::ITexture *texture, bool withAcquire = false) -> TextureInstance*;
 private:
     core::Window* wnd;
     using howner = core::Window::handle_owner;
@@ -77,10 +77,10 @@ private:
     glwrp::VAO vao;
     core::IScene* scene = nullptr;
     core::Camera* camera = nullptr;
-    std::unordered_map<core::ITexture*, gl31::TextureInstance> textures;
-    std::unordered_map<core::IMaterial*, gl31::MaterialInstance> materials;
-    std::unordered_map<core::IMesh2*, gl31::MeshInstance> meshes;
-    std::unordered_map<const core::ISceneObject*, gl31::ObjectInstance> objects;
+    std::unordered_map<core::ITexture*, TextureInstance> textures;
+    std::unordered_map<core::IMaterial*, MaterialInstance> materials;
+    resource_container<core::IMesh2*, MeshInstance> meshes;
+    std::unordered_map<core::ISceneObject*, ObjectInstance> objects;
     glwrp::VertexBuffer vbo;
     glwrp::Program fragmentProg;
     glwrp::Program drawProg;
@@ -103,7 +103,6 @@ private:
     glwrp::Sampler postProcDepth = 0;
     glwrp::Sampler drawDiffuse = 0;
     glwrp::Sampler drawNormal = 0;
-    std::unordered_map<core::IMesh2*, gl31::MeshInstance>::iterator cleanupPointer;
 };
 
 } /* namespace dse::ogl31rbe */

@@ -6,7 +6,7 @@
 #include "glwrp/Texture.h"
 #include <atomic>
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 class TextureInstance : public RefCounted
 {
@@ -32,6 +32,6 @@ private:
     std::vector<unsigned char> textureData;
 };
 
-} // namespace dse::ogl31rbe::gl31
+} // namespace dse::ogl31rbe
 
 #endif // DSE_RENDERS_GL31_TEXTUREINSTANCE_H

@@ -3,7 +3,7 @@
 
 using namespace gl;
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 MaterialInstance::MaterialInstance(core::IMaterial *material) :
     material(material),
@@ -78,4 +78,4 @@ void MaterialInstance::Deleter::operator()(MaterialInstance* inst) const
     inst->Release();
 }
 
-} // namespace dse::ogl31rbe::gl31
+} // namespace dse::ogl31rbe

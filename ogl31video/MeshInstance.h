@@ -13,13 +13,13 @@
 #include "glwrp/VAO.h"
 #include "glwrp/Buffer.h"
 #include <vector>
-#include "RefCounted.h"
+#include "ResourceContainer.h"
 #include <atomic>
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
-class MeshInstance : public RefCounted {
-    core::IMesh2* mesh;
+class MeshInstance : public resource_base<core::IMesh2*, MeshInstance> {
+    // core::IMesh2* mesh;
     bool valid = false;
     std::vector<core::IMesh2::SubmeshRange> submeshRanges;
 	glwrp::VAO vao;
@@ -30,7 +30,7 @@ class MeshInstance : public RefCounted {
     std::vector<core::IMesh2::Vertex> vertexData;
 	std::vector<std::uint32_t> elementData;
 public:
-    MeshInstance(core::IMesh2* mesh);
+    MeshInstance();
     auto GetMesh() const -> core::IMesh2*;
 	bool IsReady();
 	auto GetVAO() -> glwrp::VAO&;
@@ -39,9 +39,6 @@ public:
 	auto GetSubmeshCount() -> std::size_t;
     auto GetSubmeshRange(size_t n) -> core::IMesh2::SubmeshRange;
     void Invalidate();
-	struct Deleter {
-		void operator()(MeshInstance* inst) const;
-	};
 private:
 	void BeginLoad();
     void LoadRanges(core::Status);
@@ -51,6 +48,6 @@ private:
 	void UploadBuffers();
 };
 
-} /* namespace dse::ogl31rbe::gl31 */
+} // namespace dse::ogl31rbe
 
 #endif /* SUBSYS_GL31_IMPL_MESHINSTANCE_H_ */

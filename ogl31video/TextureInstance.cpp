@@ -3,7 +3,7 @@
 
 using namespace gl31;
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 namespace {
 

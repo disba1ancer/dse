@@ -8,17 +8,10 @@
 #include "TextureInstance.h"
 
 namespace dse::ogl31rbe {
-class RenderOpenGL31_impl;
-}
 
-namespace dse::ogl31rbe::gl31 {
+class RenderOpenGL31_impl;
 
 class MaterialInstance : public RefCounted {
-    core::IMaterial* material;
-    bool valid;
-    glwrp::UniformBuffer ubo;
-    std::unique_ptr<TextureInstance, TextureInstance::Deleter> diffuseInstance;
-    std::unique_ptr<TextureInstance, TextureInstance::Deleter> normalMapInstance;
 public:
     MaterialInstance(core::IMaterial* material);
     MaterialInstance(RenderOpenGL31_impl* render, core::IMaterial* material);
@@ -33,8 +26,14 @@ public:
     struct Deleter {
         void operator()(MaterialInstance* inst) const;
     };
+private:
+    core::IMaterial* material;
+    bool valid;
+    glwrp::UniformBuffer ubo;
+    std::unique_ptr<TextureInstance, TextureInstance::Deleter> diffuseInstance;
+    std::unique_ptr<TextureInstance, TextureInstance::Deleter> normalMapInstance;
 };
 
-} // namespace dse::ogl31rbe::gl31
+} // namespace dse::ogl31rbe
 
 #endif // DSE_RENDERS_GL31_MATERIALINSTANCE_H

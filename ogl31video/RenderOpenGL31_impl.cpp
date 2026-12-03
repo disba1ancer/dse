@@ -27,12 +27,6 @@ auto reqGLExts = std::to_array<ReqGLExt>({
     {"GL_ARB_instanced_arrays", false},
     {"GL_ARB_sampler_objects", false},
 });
-using dse::ogl31rbe::gl31::InputParams;
-using dse::ogl31rbe::gl31::OutputParams;
-using dse::ogl31rbe::gl31::UniformIndices;
-using dse::ogl31rbe::gl31::ObjectInstanceUniform;
-using dse::ogl31rbe::gl31::CameraUniform;
-using dse::ogl31rbe::gl31::TextureUnits;
 using namespace gl31;
 using namespace gl31ext;
 dse::math::vec3 fullscreenPrimitive[] = { {-1.f, -1.f, -1.f}, {3.f, -1.f, -1.f}, {-1.f, 3.f, -1.f} };
@@ -109,7 +103,7 @@ void RenderOpenGL31_impl::DrawPostprocess() {
 void RenderOpenGL31_impl::OnSceneObjectAdd(core::IScene&, core::ISceneObject &obj)
 {
     auto& inst = objects[&obj];
-    inst = gl31::ObjectInstance(&obj);
+    inst.SetupObject(&obj);
 }
 
 void RenderOpenGL31_impl::OnSceneObjectMod(core::IScene&, core::ISceneObject &obj)
@@ -119,28 +113,15 @@ void RenderOpenGL31_impl::OnSceneObjectMod(core::IScene&, core::ISceneObject &ob
 
 void RenderOpenGL31_impl::OnSceneObjectDel(core::IScene&, core::ISceneObject &obj)
 {
-    objects.erase(&obj);
+    objects[&obj].Remove();
 }
 
 void RenderOpenGL31_impl::OnSceneObjectsClr(core::IScene&)
 {
-    objects.clear();
+    for (auto& [obj, inst]: objects) {
+        inst.Remove();
+    }
     FillInstances();
-}
-
-void RenderOpenGL31_impl::CleanupMeshes()
-{
-    auto end = meshes.end();
-    if (cleanupPointer == end) {
-        cleanupPointer = meshes.begin();
-    }
-    for (int i = 0; i < DSE_RENDER_GC_OBJECTS_PER_FRAME && cleanupPointer != end; ++i) {
-        if (cleanupPointer->second.isNoRefs()) {
-            meshes.erase(cleanupPointer++);
-        } else {
-            ++cleanupPointer;
-        }
-    }
 }
 
 void RenderOpenGL31_impl::DrawScene()
@@ -160,48 +141,66 @@ void RenderOpenGL31_impl::DrawScene()
     if (!scene) {
         return;
     }
-    for (auto& [obj, inst] : objects) {
-        //auto inst = GetObjectInstance(&obj);
-        inst.CheckAndSync(this);
-        auto mesh = inst.GetMeshInstance();
-        if (!mesh) {
+    auto current = objects.begin();
+    auto end = objects.end();
+    while (current != end) {
+        auto& [obj, inst] = *current;
+        if (inst.IsRemoved()) {
+            auto r = current++;
+            objects.erase(r);
             continue;
         }
-        if (!mesh->IsReady()) {
-            continue;
+        DrawSubmeshes(inst);
+        ++current;
+    }
+}
+
+void RenderOpenGL31_impl::DrawSubmeshes(ObjectInstance &inst)
+{
+    inst.CheckAndSync(this);
+    auto mesh = inst.GetMeshInstance();
+    if (!mesh) {
+        return;
+    }
+    if (!mesh->IsReady()) {
+        return;
+    }
+    glBindVertexArray(mesh->GetVAO());
+    auto& ubo = inst.GetUBO();
+    glBindBufferBase(ubo.target, UniformIndices::ObjectInstanceBind, ubo);
+    auto subCount = mesh->GetSubmeshCount();
+    for (std::size_t i = 0; i < subCount; ++i) {
+        auto [start, end, drawType] = mesh->GetSubmeshRange(i);
+        auto materialInst = inst.GetMaterialInstance(this, i);
+        if (materialInst) {
+            SetupSubmeshMaterial(*materialInst);
+        } else {
+            glBindBufferBase(emptyMaterialUBO.target, UniformIndices::MaterialBind, emptyMaterialUBO);
+            glActiveTexture(texture(DrawDiffuse));
+            pendingTexture.bind();
         }
-        glBindVertexArray(mesh->GetVAO());
-        auto& ubo = inst.GetUBO();
-        glBindBufferBase(ubo.target, UniformIndices::ObjectInstanceBind, ubo);
-        auto subCount = mesh->GetSubmeshCount();
-        for (std::size_t i = 0; i < subCount; ++i) {
-            auto [start, end, drawType] = mesh->GetSubmeshRange(i);
-            auto materialInst = inst.GetMaterialInstance(this, i);
-            if (materialInst) {
-                materialInst->CheckAndSync(this);
-                auto& matUbo = materialInst->GetUBO();
-                glBindBufferBase(matUbo.target, UniformIndices::MaterialBind, matUbo);
-                auto textureInst = materialInst->GetDiffuseTextureInstance(this);
-                glActiveTexture(texture(gl31::DrawDiffuse));
-                if (textureInst == nullptr || !textureInst->IsReady()) {
-                    pendingTexture.bind();
-                } else {
-                    textureInst->GetTexture().bind();
-                }
-                textureInst = materialInst->GetNormalmapInstance(this);
-                glActiveTexture(texture(gl31::DrawNormalMap));
-                if (textureInst == nullptr || !textureInst->IsReady()) {
-                    defaultNormalMap.bind();
-                } else {
-                    textureInst->GetTexture().bind();
-                }
-            } else {
-                glBindBufferBase(emptyMaterialUBO.target, UniformIndices::MaterialBind, emptyMaterialUBO);
-                glActiveTexture(texture(gl31::DrawDiffuse));
-                pendingTexture.bind();
-            }
-            glDrawElements(DrawTypeToGL(drawType), end - start, GL_UNSIGNED_INT, reinterpret_cast<void*>(start * sizeof(std::uint32_t)));
-        }
+        glDrawElements(DrawTypeToGL(drawType), end - start, GL_UNSIGNED_INT, reinterpret_cast<void*>(start * sizeof(std::uint32_t)));
+    }
+}
+
+void RenderOpenGL31_impl::SetupSubmeshMaterial(MaterialInstance &inst)
+{
+    inst.CheckAndSync(this);
+    auto& matUbo = inst.GetUBO();
+    glBindBufferBase(matUbo.target, UniformIndices::MaterialBind, matUbo);
+    auto textureInst = inst.GetDiffuseTextureInstance(this);
+    glActiveTexture(texture(DrawDiffuse));
+    if (textureInst == nullptr || !textureInst->IsReady()) {
+        pendingTexture.bind();
+    } else {
+        textureInst->GetTexture().bind();
+    }
+    textureInst = inst.GetNormalmapInstance(this);
+    glActiveTexture(texture(DrawNormalMap));
+    if (textureInst == nullptr || !textureInst->IsReady()) {
+        defaultNormalMap.bind();
+    } else {
+        textureInst->GetTexture().bind();
     }
 }
 
@@ -232,32 +231,14 @@ void RenderOpenGL31_impl::FillInstances()
     scene->VisitObjects(visitor);
 }
 
-auto RenderOpenGL31_impl::GetMeshInstance(core::IMesh2 *mesh, bool withAcquire) -> gl31::MeshInstance*
+auto RenderOpenGL31_impl::GetMeshInstance(core::IMesh2 *mesh, bool withAcquire) -> std::shared_ptr<MeshInstance>
 {
-    gl31::MeshInstance* result;
-    if (!mesh) return nullptr;
-    auto it = meshes.find(mesh);
-    if (it == meshes.end()) {
-        auto [it2, emplaceResult] = meshes.emplace(
-            std::piecewise_construct,
-            std::make_tuple(mesh),
-            std::make_tuple(mesh)
-        );
-        if (!emplaceResult) {
-            throw std::bad_alloc();
-        }
-        it = it2;
-    }
-    result = &(it->second);
-    if (withAcquire) {
-        result->AddRef();
-    }
-    return result;
+    return meshes.get_resource(mesh);
 }
 
-auto RenderOpenGL31_impl::GetMaterialInstance(core::IMaterial *material, bool withAcquire) -> gl31::MaterialInstance*
+auto RenderOpenGL31_impl::GetMaterialInstance(core::IMaterial *material, bool withAcquire) -> MaterialInstance*
 {
-    gl31::MaterialInstance* result;
+    MaterialInstance* result;
     if (!material) return nullptr;
     auto it = materials.find(material);
     if (it == materials.end()) {
@@ -280,8 +261,8 @@ auto RenderOpenGL31_impl::GetMaterialInstance(core::IMaterial *material, bool wi
 
 auto RenderOpenGL31_impl::GetTextureInstance(
     core::ITexture* texture, bool withAcquire
-) -> gl31::TextureInstance* {
-    gl31::TextureInstance* result;
+) -> TextureInstance* {
+    TextureInstance* result;
     if (!texture) return nullptr;
     auto it = textures.find(texture);
     if (it == textures.end()) {
@@ -315,8 +296,6 @@ void RenderOpenGL31_impl::OnPaint(HWND hWnd, WPARAM, LPARAM) {
 
     context.SwapBuffers();
 
-    CleanupMeshes();
-
     swal::Wnd(wnd->GetSysData().hWnd).ValidateRect();
 }
 
@@ -333,8 +312,7 @@ void RenderOpenGL31_impl::PrepareSamplers() {
 
 RenderOpenGL31_impl::RenderOpenGL31_impl(core::Window& wnd) :
     wnd(&wnd),
-    context(wnd, glwrp::ContextVersion::gl31, glwrp::ContextFlags::Debug),
-    cleanupPointer(meshes.end())
+    context(wnd, glwrp::ContextVersion::gl31, glwrp::ContextFlags::Debug)
 {
     std::cout << glGetString(GL_VERSION) << "\n";
     GLint numExts;
@@ -419,7 +397,7 @@ void RenderOpenGL31_impl::SetScene(dse::core::IScene* scene) {
         return;
     }
     this->scene = scene;
-    OnSceneObjectsClr(*scene);
+    FillInstances();
     hSceneObjectAdd = scene->SubscribeEvent<core::SceneEvent::ObjectCreated>({*this, util::fn_tag<&RenderOpenGL31_impl::OnSceneObjectAdd>});
     hSceneObjectMod = scene->SubscribeEvent<core::SceneEvent::ObjectModified>({*this, util::fn_tag<&RenderOpenGL31_impl::OnSceneObjectMod>});
     hSceneObjectDel = scene->SubscribeEvent<core::SceneEvent::ObjectRemoved>({*this, util::fn_tag<&RenderOpenGL31_impl::OnSceneObjectDel>});
@@ -471,7 +449,7 @@ void RenderOpenGL31_impl::PrepareShaders() {
     glBufferData(cameraUBO.target, sizeof(CameraUniform), nullptr, GL_DYNAMIC_DRAW);
     glBindBufferBase(cameraUBO.target, UniformIndices::CameraBind, cameraUBO);
 
-    gl31::ObjectMaterialUniform emptyMaterial;
+    ObjectMaterialUniform emptyMaterial;
     emptyMaterial.color = {1.f, 0.f, 1.f, 0.f};
     emptyMaterialUBO.bind();
     glBufferData(emptyMaterialUBO.target, sizeof(emptyMaterial), &emptyMaterial, GL_DYNAMIC_DRAW);
@@ -521,23 +499,6 @@ void RenderOpenGL31_impl::RebuildSrgbFrameBuffer() {
 
 void RenderOpenGL31_impl::SetCamera(dse::core::Camera &camera) {
     this->camera = &camera;
-}
-
-auto RenderOpenGL31_impl::GetObjectInstance(core::ISceneObject *object) -> gl31::ObjectInstance*
-{
-    auto it = objects.find(object);
-    if (it == objects.end()) {
-        auto [it2, result] = objects.emplace(
-            std::piecewise_construct,
-            std::make_tuple(object),
-            std::make_tuple(this, object)
-        );
-        if (!result) {
-            throw std::bad_alloc();
-        }
-        it = it2;
-    }
-    return &(it->second);
 }
 
 } /* namespace dse::ogl31rbe */

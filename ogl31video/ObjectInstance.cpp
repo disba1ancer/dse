@@ -13,31 +13,19 @@
 
 using namespace gl;
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 ObjectInstance::ObjectInstance() :
     object(nullptr),
     ubo(false)
 {}
 
-ObjectInstance::ObjectInstance(core::ISceneObject *object) :
-    object(object),
-    ubo(false)
-{}
-
-ObjectInstance::ObjectInstance(RenderOpenGL31_impl* render, core::ISceneObject *object) :
-    ObjectInstance(object)
-{
-    Reload(render);
-}
-
 void ObjectInstance::Reload(RenderOpenGL31_impl* render)
 {
 	auto meshInst = mesh.get();
     auto m = object->GetMesh();
     if (meshInst == nullptr || meshInst->GetMesh() != m) {
-		meshInst = render->GetMeshInstance(m, true);
-		mesh.reset(meshInst);
+        meshInst = (mesh = std::move(render->GetMeshInstance(m, true))).get();
 		materials.clear();
 	}
 	ObjectInstanceUniform uniforms;
@@ -101,7 +89,24 @@ auto ObjectInstance::GetUBO() -> glwrp::UniformBuffer&
 
 void ObjectInstance::Invalidate()
 {
+    removed = false;
     invalid = true;
+}
+
+void ObjectInstance::SetupObject(core::ISceneObject *object)
+{
+    this->object = object;
+    Invalidate();
+}
+
+void ObjectInstance::Remove()
+{
+    removed = false;
+}
+
+bool ObjectInstance::IsRemoved()
+{
+    return removed;
 }
 
 } /* namespace dse::ogl31rbe::gl31 */

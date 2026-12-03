@@ -13,7 +13,7 @@
 #include <dse/math/vec.h>
 #include <dse/math/mat.h>
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 enum InputParams {
     Position, Normal, Tangent, UV, BTangSign

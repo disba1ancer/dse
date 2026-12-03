@@ -7,7 +7,7 @@
 
 #include "Scene.h"
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 Scene::Scene(core::Scene* scene) : scene(scene) {
 }

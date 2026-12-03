@@ -54,6 +54,7 @@ target_sources(ogl31video PRIVATE
    RenderOpenGL31.cpp
    RenderOpenGL31_impl.cpp
    RenderOpenGL31_impl.h
+   ResourceContainer.h
    Scene.cpp
    Scene.h
    TextureInstance.cpp

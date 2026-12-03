@@ -1,6 +1,6 @@
 #include "RefCounted.h"
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 RefCounted::RefCounted() :
 	refcount(0)

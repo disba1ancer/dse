@@ -10,7 +10,7 @@
 
 #include <dse/core/Scene.h>
 
-namespace dse::ogl31rbe::gl31 {
+namespace dse::ogl31rbe {
 
 class Scene {
 	core::Scene* scene;
